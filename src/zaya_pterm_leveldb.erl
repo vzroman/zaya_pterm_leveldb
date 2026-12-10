@@ -76,6 +76,7 @@
 }).
 
 -define(LOAD_BATCH_SIZE, 100000).
+-define(BYPASS_BATCH_SIZE, 100).
 
 %%=================================================================
 %%	SERVICE
@@ -133,13 +134,15 @@ remove(Params)->
 read(#ref{pterm = PTermRef}, Keys)->
   zaya_pterm:read(PTermRef, Keys).
 
-write(#ref{pterm = PTermRef, leveldb = LeveldbRef, pool = disabled}, KVs)->
+write(#ref{pterm = PTermRef, leveldb = LeveldbRef, pool = Pool}, KVs)
+  when Pool =:= disabled; length(KVs) > ?BYPASS_BATCH_SIZE->
   zaya_leveldb:write(LeveldbRef, KVs),
   zaya_pterm:write(PTermRef, KVs);
 write(#ref{pool = Pool}, KVs)->
   zaya_pool:call(Pool, [{write, KVs}]).
 
-delete(#ref{pterm = PTermRef, leveldb = LeveldbRef, pool = disabled}, Keys)->
+delete(#ref{pterm = PTermRef, leveldb = LeveldbRef, pool = Pool}, Keys)
+  when Pool =:= disabled; length(Keys) > ?BYPASS_BATCH_SIZE->
   zaya_leveldb:delete(LeveldbRef, Keys),
   zaya_pterm:delete(PTermRef, Keys);
 delete(#ref{pool = Pool}, Keys)->
@@ -185,7 +188,8 @@ dump_batch(#ref{pterm = PTermRef, leveldb = LeveldbRef}, KVs)->
 %%=================================================================
 %%	TRANSACTION API
 %%=================================================================
-commit(#ref{pterm = PTermRef, leveldb = LeveldbRef, pool = disabled}, Write, Delete)->
+commit(#ref{pterm = PTermRef, leveldb = LeveldbRef, pool = Pool}, Write, Delete)
+  when Pool =:= disabled; (length(Write)+length(Delete)) > ?BYPASS_BATCH_SIZE ->
   zaya_leveldb:commit(LeveldbRef, Write, Delete),
   zaya_pterm:commit(PTermRef, Write, Delete),
   ok;
